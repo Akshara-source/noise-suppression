@@ -9,7 +9,7 @@ AAU semester-2 project (grade 12), now a portfolio project. Review snapshot: PRO
 - Tests: `python -m pytest tests` (random weights, no checkpoint needed).
 - Training data paths in complex_train.py are hardcoded to AAU ceph.
 
-Open decision: where to host the website. Hugging Face Docker Spaces need PRO; candidates are Google Cloud Run (recommended), Render, HF PRO.
+Hosting: Google Cloud Run (decided 2026-12-29; HF Docker Spaces need PRO). Build the image for linux/amd64 (this Mac is arm64). Weights come from the private HF repo via an HF_TOKEN secret in Secret Manager (use a read-only token). Set a billing budget alert before deploying.
 
 Still open, fix before adding training features:
 - complex_data_prep._load_audio falls back to clean files when loading noise.
