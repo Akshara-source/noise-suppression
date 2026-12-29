@@ -5,3 +5,12 @@ __pycache__/
 test_audio/
 unet-old/
 deep-Unet/
+.venv/
+
+# secrets
+.env
+
+# MLflow local tracking data
+mlflow.db
+mlruns/
+mlartifacts/
