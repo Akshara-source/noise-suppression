@@ -10,6 +10,7 @@ import soundfile as sf
 import torch
 from fastapi import FastAPI, File, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from inference import Denoiser
 
@@ -38,6 +39,13 @@ CORS_ALLOW_ORIGINS = get_env_list("CORS_ALLOW_ORIGINS", ["*"])
 MAX_UPLOAD_MB = get_env_int("MAX_UPLOAD_MB", 20)
 MAX_AUDIO_SECONDS = get_env_int("MAX_AUDIO_SECONDS", 600)
 MAX_CONCURRENT_INFERENCES = get_env_int("MAX_CONCURRENT_INFERENCES", 1)
+# When MODEL_PATH does not exist, download the weights from this Hugging Face repo.
+# Pin HF_MODEL_REVISION to a tag (v1, v2…) so a restart never picks up an untested model.
+HF_MODEL_REPO = os.getenv("HF_MODEL_REPO")
+HF_MODEL_FILE = os.getenv("HF_MODEL_FILE") or "dcunet_v1.pth"
+HF_MODEL_REVISION = os.getenv("HF_MODEL_REVISION") or "main"
+# The built Angular app. Served at / when the folder exists (the single-container image).
+STATIC_DIR = os.getenv("STATIC_DIR") or "static"
 
 AUDIO_EXTENSIONS = (".wav", ".mp3", ".ogg", ".flac")
 
@@ -46,16 +54,28 @@ denoiser: Denoiser | None = None
 inference_slots = threading.BoundedSemaphore(MAX_CONCURRENT_INFERENCES)
 
 
+def resolve_model_path() -> str:
+    """Use the local file if it is there, otherwise download the pinned version."""
+    if os.path.exists(MODEL_PATH) or not HF_MODEL_REPO:
+        return MODEL_PATH
+    from huggingface_hub import hf_hub_download  # only needed when hosting
+
+    # HF_TOKEN from the environment is picked up automatically for private repos.
+    logger.info("Downloading %s@%s/%s", HF_MODEL_REPO, HF_MODEL_REVISION, HF_MODEL_FILE)
+    return hf_hub_download(HF_MODEL_REPO, HF_MODEL_FILE, revision=HF_MODEL_REVISION)
+
+
 # Runs once at startup: the model stays in memory for all requests.
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global denoiser
     try:
-        denoiser = Denoiser(MODEL_PATH, TORCH_DEVICE, TARGET_SAMPLE_RATE, N_FFT, HOP_LENGTH)
-        logger.info("Loaded model %s from %s", denoiser.model_version, MODEL_PATH)
+        model_path = resolve_model_path()
+        denoiser = Denoiser(model_path, TORCH_DEVICE, TARGET_SAMPLE_RATE, N_FFT, HOP_LENGTH)
+        logger.info("Loaded model %s from %s", denoiser.model_version, model_path)
     except Exception:
         # Stay up so that /health reports the problem; /denoise answers 503.
-        logger.exception("Could not load the model from %s", MODEL_PATH)
+        logger.exception("Could not load the model (MODEL_PATH=%s, HF_MODEL_REPO=%s)", MODEL_PATH, HF_MODEL_REPO)
     yield
     denoiser = None
 
@@ -140,8 +160,8 @@ def health(response: Response):
     return {"status": "ready", "model_version": denoiser.model_version}
 
 
-@app.get("/")
-def read_root():
+@app.get("/api/info")
+def read_info():
     return {
         "message": "Welcome to the Deep Complex U-Net Noise Suppression API",
         "status": "ready" if denoiser is not None else "model_missing",
@@ -154,3 +174,8 @@ def read_root():
             "max_audio_seconds": MAX_AUDIO_SECONDS,
         },
     }
+
+
+# Last, so the API routes above take precedence over the UI files.
+if os.path.isdir(STATIC_DIR):
+    app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="ui")

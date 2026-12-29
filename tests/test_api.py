@@ -102,3 +102,44 @@ def test_blending_is_transparent(weights):
     denoiser.model = lambda real, imag: (torch.ones_like(real), torch.zeros_like(imag))
     x = torch.randn(50001)
     assert torch.allclose(denoiser.denoise(x, 16000), x, atol=1e-4)
+
+
+def test_ui_is_served_next_to_the_api(weights, tmp_path, monkeypatch):
+    """In the hosted image FastAPI serves the built Angular app; API routes must still win."""
+    import importlib
+
+    (tmp_path / "index.html").write_text("<app-root></app-root>")
+    monkeypatch.setenv("STATIC_DIR", str(tmp_path))
+    monkeypatch.setenv("MODEL_PATH", weights)
+    hosted = importlib.reload(api)
+    try:
+        with TestClient(hosted.app) as client:
+            assert "<app-root>" in client.get("/").text
+            assert client.get("/health").json()["status"] == "ready"
+            assert client.get("/api/info").json()["status"] == "ready"
+            assert post(client, audio(1600)).status_code == 200
+    finally:
+        monkeypatch.delenv("STATIC_DIR")
+        monkeypatch.delenv("MODEL_PATH")
+        importlib.reload(api)
+
+
+def test_weights_download_only_when_missing(weights, monkeypatch):
+    calls = []
+    import huggingface_hub
+
+    def fake_download(repo, filename, revision):
+        calls.append((repo, filename, revision))
+        return weights
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", fake_download)
+    monkeypatch.setattr(api, "HF_MODEL_REPO", "someone/dcunet")
+    monkeypatch.setattr(api, "HF_MODEL_REVISION", "v1")
+
+    monkeypatch.setattr(api, "MODEL_PATH", weights)
+    assert api.resolve_model_path() == weights and calls == []
+
+    monkeypatch.setattr(api, "MODEL_PATH", "/nowhere/missing.pth")
+    with TestClient(api.app) as client:
+        assert client.get("/health").json()["status"] == "ready"
+    assert calls == [("someone/dcunet", "dcunet_v1.pth", "v1")]

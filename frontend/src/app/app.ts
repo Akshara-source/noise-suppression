@@ -151,8 +151,9 @@ export class App {
   protected readonly dragOver = signal<boolean>(false);
   protected readonly errorMessage = signal<string | null>(null);
 
-  // Denoise API URL
-  private readonly apiUrl = 'http://127.0.0.1:8000/denoise';
+  // Relative, so the UI calls whichever server it was loaded from.
+  // In development, proxy.conf.json forwards it to the FastAPI server on :8000.
+  private readonly apiUrl = '/denoise';
 
   onFileSelected(event: any) {
     const file = event.target.files?.[0];
@@ -225,14 +226,28 @@ export class App {
         this.cleanAudioUrl.set(blobUrl);
         this.isProcessing.set(false);
       },
-      error: (err) => {
+      error: async (err) => {
         console.error('Error enhancing audio:', err);
         this.isProcessing.set(false);
-        this.errorMessage.set(
-          'Failed to connect to the backend server or the model failed to process this file. Please make sure the FastAPI server is running on http://127.0.0.1:8000.'
-        );
+        this.errorMessage.set(await this.describeError(err));
       }
     });
+  }
+
+  // The API answers errors as JSON {"detail": "..."}; with responseType 'blob' it arrives as a Blob.
+  private async describeError(err: any): Promise<string> {
+    if (err?.status === 0) {
+      return 'Could not reach the server. Please try again in a moment.';
+    }
+    try {
+      const detail = JSON.parse(await (err.error as Blob).text())?.detail;
+      if (typeof detail === 'string') {
+        return detail;
+      }
+    } catch {
+      // Not JSON: fall through to the generic message.
+    }
+    return 'The server could not process this file. Please try another audio file.';
   }
 
   reset() {
