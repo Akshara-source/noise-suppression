@@ -12,6 +12,14 @@ Upload or record noisy speech in the browser and get a cleaned version back. The
 
 I started this as a second-semester project in my MSc in Computer Engineering (AI, Sound and Vision) at Aalborg University, where it received the top grade (12). I have since turned the research code into a working application.
 
+## Hear the difference
+
+[![Spectrograms of the same recording before and after cleaning. The background noise disappears and the speech remains.](docs/before_after.png)](docs/audio/before_after_demo.mp4)
+
+**[▶ Play the before and after video](docs/audio/before_after_demo.mp4)** (13 seconds, both parts made louder by the same amount), or download the original clips: [noisy_speech.wav](docs/audio/noisy_speech.wav) and [cleaned_speech.wav](docs/audio/cleaned_speech.wav).
+
+Brighter means louder. The noise fills the whole top picture. After cleaning, mostly the speech between 3 and 5 seconds is left.
+
 ## Highlights
 
 - **Works on magnitude and phase.** Many denoisers clean only the loudness of each frequency and reuse the noisy phase. This model predicts a complex mask, so it corrects both.
@@ -100,6 +108,5 @@ Training resumes from the latest checkpoint if it is interrupted.
 ## Next steps
 
 - Measure quality on a fixed, unseen test set (SI-SDR, STOI and speed)
-- Publish before and after audio samples
 - Host a public demo on Google Cloud Run
 - Run the tests automatically with GitHub Actions
