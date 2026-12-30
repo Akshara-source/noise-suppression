@@ -14,9 +14,9 @@ I started this as a second-semester project in my MSc in Computer Engineering (A
 
 ## Hear the difference
 
-[![Spectrograms of the same recording before and after cleaning. The background noise disappears and the speech remains.](docs/before_after.png)](docs/audio/before_after_demo.mp4)
+[![Spectrograms of the same recording before and after cleaning. The background noise disappears and the speech remains.](docs/before_after.png)](https://cdn.jsdelivr.net/gh/Akshara-source/noise-suppression@main/docs/audio/before_after_demo.mp4)
 
-**[▶ Play the before and after video](docs/audio/before_after_demo.mp4)** (13 seconds, both parts made louder by the same amount), or download the original clips: [noisy_speech.wav](docs/audio/noisy_speech.wav) and [cleaned_speech.wav](docs/audio/cleaned_speech.wav).
+**[▶ Play the before and after video](https://cdn.jsdelivr.net/gh/Akshara-source/noise-suppression@main/docs/audio/before_after_demo.mp4)** (13 seconds, both parts made louder by the same amount), or download the original clips: [noisy_speech.wav](docs/audio/noisy_speech.wav) and [cleaned_speech.wav](docs/audio/cleaned_speech.wav).
 
 Brighter means louder. The noise fills the whole top picture. After cleaning, mostly the speech between 3 and 5 seconds is left.
 
