@@ -25,8 +25,8 @@ I started this as a second-semester project in my MSc in Computer Engineering (A
 
 ```mermaid
 flowchart TD
-    A[Noisy audio, 16 kHz mono] --> B[STFT]
-    B --> C[Deep Complex U-Net]
+    A[Noisy audio] --> B[STFT]
+    B --> C[DCUnet model]
     C -->|complex mask| D[Multiply]
     B -->|noisy spectrum| D
     D --> E[Inverse STFT]
