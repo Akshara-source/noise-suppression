@@ -20,6 +20,8 @@ I started this as a second-semester project in my MSc in Computer Engineering (A
 
 Brighter means louder. The noise fills the whole top picture. After cleaning, mostly the speech between 3 and 5 seconds is left.
 
+Tools used for this demo: [FFmpeg](https://ffmpeg.org) for the video, and Python (SciPy and Matplotlib) for the spectrograms.
+
 ## Highlights
 
 - **Works on magnitude and phase.** Many denoisers clean only the loudness of each frequency and reuse the noisy phase. This model predicts a complex mask, so it corrects both.
