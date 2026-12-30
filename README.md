@@ -24,15 +24,13 @@ I started this as a second-semester project in my MSc in Computer Engineering (A
 ## How it works
 
 ```mermaid
-flowchart LR
-    A[Noisy audio] --> B[Mono, 16 kHz]
-    B --> C[STFT]
-    C --> D[Deep Complex U-Net]
-    D --> E[Complex mask]
-    C --> F[Multiply]
-    E --> F
-    F --> G[Inverse STFT]
-    G --> H[Clean audio]
+flowchart TD
+    A[Noisy audio, 16 kHz mono] --> B[STFT]
+    B --> C[Deep Complex U-Net]
+    C -->|complex mask| D[Multiply]
+    B -->|noisy spectrum| D
+    D --> E[Inverse STFT]
+    E --> F[Clean audio]
 ```
 
 | | |
