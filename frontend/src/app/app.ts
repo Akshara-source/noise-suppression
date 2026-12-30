@@ -1,6 +1,7 @@
-import { Component, signal, inject } from '@angular/core';
+import { Component, OnDestroy, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
+import { RAW_MICROPHONE, recordingFileName, recordingToWav } from './recording';
 
 @Component({
   selector: 'app-root',
@@ -20,9 +21,31 @@ import { HttpClient } from '@angular/common/http';
         </p>
       </header>
 
+      <!-- Step 1b: Recording in progress -->
+      <section *ngIf="isRecording() || isConverting()" class="recorder">
+        <ng-container *ngIf="isRecording(); else converting">
+          <div class="recorder-status">
+            <span class="rec-dot"></span>
+            <span>Recording</span>
+            <span class="rec-time">{{ formatSeconds(recordSeconds()) }}</span>
+          </div>
+          <p style="font-size: 0.8rem; color: #64748b; margin: 0.75rem 0 1.5rem;">
+            Speak with some background noise around you. Stops automatically at {{ formatSeconds(maxRecordSeconds) }}.
+          </p>
+          <div style="display: flex; gap: 1rem;">
+            <button class="btn btn-secondary" style="flex: 1;" (click)="cancelRecording()">Discard</button>
+            <button class="btn btn-primary" style="flex: 2;" (click)="stopRecording()">Stop recording</button>
+          </div>
+        </ng-container>
+        <ng-template #converting>
+          <span class="pulser"></span>
+          <p class="pulsate-text" style="font-size: 0.95rem;">Preparing recording...</p>
+        </ng-template>
+      </section>
+
       <!-- Step 1: Upload File -->
-      <section *ngIf="!selectedFile() && !isProcessing() && !cleanAudioUrl()">
-        <div 
+      <section *ngIf="!selectedFile() && !isProcessing() && !cleanAudioUrl() && !isRecording() && !isConverting()">
+        <div
           class="dropzone"
           [class.active]="dragOver()"
           (dragover)="onDragOver($event)"
@@ -46,6 +69,15 @@ import { HttpClient } from '@angular/common/http';
           <p style="font-size: 0.875rem; color: #64748b;">Supports WAV, MP3, FLAC, OGG (Max 20MB)</p>
           <span style="margin-top: 1.5rem; font-size: 0.875rem; color: #3b82f6; font-weight: 600; text-decoration: underline;">Or browse files</span>
         </div>
+
+        <div class="divider"><span>or</span></div>
+
+        <button class="btn btn-secondary record-btn" (click)="startRecording()">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" style="margin-right: 0.5rem;">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-14 0m7 7v4m-4 0h8m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+          </svg>
+          Record from microphone
+        </button>
       </section>
 
       <!-- Step 2: File Selected, Ready to Denoise -->
@@ -130,7 +162,7 @@ import { HttpClient } from '@angular/common/http';
       <div *ngIf="errorMessage()" style="margin-top: 1.5rem; background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 12px; padding: 1rem; display: flex; align-items: flex-start; gap: 0.75rem;">
         <span style="color: #ef4444; font-size: 1.25rem; line-height: 1;">⚠️</span>
         <div style="flex-grow: 1;">
-          <h4 style="font-size: 0.875rem; font-weight: 600; color: #ef4444; margin-bottom: 0.25rem;">Server Error</h4>
+          <h4 style="font-size: 0.875rem; font-weight: 600; color: #ef4444; margin-bottom: 0.25rem;">Something went wrong</h4>
           <p style="font-size: 0.8rem; color: #f87171;">{{ errorMessage() }}</p>
         </div>
         <button (click)="errorMessage.set(null)" style="background: transparent; border: none; color: #f87171; cursor: pointer; font-size: 1rem;">×</button>
@@ -140,8 +172,20 @@ import { HttpClient } from '@angular/common/http';
   `,
   styles: [],
 })
-export class App {
+export class App implements OnDestroy {
   private readonly http = inject(HttpClient);
+
+  // Recording
+  protected readonly isRecording = signal<boolean>(false);
+  protected readonly isConverting = signal<boolean>(false);
+  protected readonly recordSeconds = signal<number>(0);
+  // Matches the API's 10-minute limit; at 16 kHz mono WAV that is about 19 MB, under 20 MB.
+  protected readonly maxRecordSeconds = 600;
+  private recorder: MediaRecorder | null = null;
+  private microphone: MediaStream | null = null;
+  private recordedChunks: Blob[] = [];
+  private recordTimer: ReturnType<typeof setInterval> | null = null;
+  private discardRecording = false;
 
   // States
   protected readonly selectedFile = signal<File | null>(null);
@@ -263,6 +307,90 @@ export class App {
     this.cleanAudioUrl.set(null);
     this.isProcessing.set(false);
     this.errorMessage.set(null);
+  }
+
+  async startRecording() {
+    this.errorMessage.set(null);
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      // Also the case on plain http:// pages other than localhost: browsers require https.
+      this.errorMessage.set('Recording is not available in this browser. Please upload a file instead.');
+      return;
+    }
+    try {
+      this.microphone = await navigator.mediaDevices.getUserMedia(RAW_MICROPHONE);
+    } catch (err: any) {
+      this.errorMessage.set(
+        err?.name === 'NotAllowedError'
+          ? 'Microphone access was blocked. Allow it in your browser\'s site settings and try again.'
+          : 'No microphone could be opened. Check that one is connected and not in use by another app.'
+      );
+      return;
+    }
+
+    this.recordedChunks = [];
+    this.discardRecording = false;
+    this.recorder = new MediaRecorder(this.microphone);
+    this.recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) this.recordedChunks.push(event.data);
+    };
+    this.recorder.onstop = () => this.finishRecording();
+    this.recorder.start();
+
+    this.recordSeconds.set(0);
+    this.isRecording.set(true);
+    this.recordTimer = setInterval(() => {
+      this.recordSeconds.update((s) => s + 1);
+      if (this.recordSeconds() >= this.maxRecordSeconds) this.stopRecording();
+    }, 1000);
+  }
+
+  stopRecording() {
+    if (this.recorder?.state === 'recording') this.recorder.stop(); // triggers finishRecording
+  }
+
+  cancelRecording() {
+    this.discardRecording = true;
+    this.stopRecording();
+  }
+
+  private async finishRecording() {
+    const type = this.recorder?.mimeType || 'audio/webm';
+    this.releaseMicrophone();
+    this.isRecording.set(false);
+    if (this.discardRecording || this.recordedChunks.length === 0) return;
+
+    this.isConverting.set(true);
+    try {
+      const wav = await recordingToWav(new Blob(this.recordedChunks, { type }));
+      this.handleFile(new File([wav], recordingFileName(), { type: 'audio/wav' }));
+    } catch (err) {
+      console.error('Could not convert recording:', err);
+      this.errorMessage.set('The recording could not be prepared. Please try again or upload a file.');
+    } finally {
+      this.recordedChunks = [];
+      this.isConverting.set(false);
+    }
+  }
+
+  // Stops the timer and turns the microphone off (the browser's recording indicator goes away).
+  private releaseMicrophone() {
+    if (this.recordTimer) clearInterval(this.recordTimer);
+    this.recordTimer = null;
+    this.microphone?.getTracks().forEach((track) => track.stop());
+    this.microphone = null;
+    this.recorder = null;
+  }
+
+  ngOnDestroy() {
+    this.discardRecording = true;
+    this.stopRecording();
+    this.releaseMicrophone();
+  }
+
+  formatSeconds(total: number): string {
+    const minutes = Math.floor(total / 60);
+    const seconds = total % 60;
+    return `${minutes}:${String(seconds).padStart(2, '0')}`;
   }
 
   getFormattedFileSize(bytes: number | undefined): string {
