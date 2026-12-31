@@ -1,7 +1,9 @@
 # One image for the whole app: FastAPI serves the API and the built Angular UI on one port.
 
 # Stage 1: build the Angular UI. Only the built files are kept, not Node or node_modules.
-FROM node:22-alpine AS ui
+# The output is plain HTML/JS, so this stage runs natively on the build machine even
+# when the image is for another platform (an Apple Silicon Mac building for amd64).
+FROM --platform=$BUILDPLATFORM node:22-alpine AS ui
 WORKDIR /ui
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
