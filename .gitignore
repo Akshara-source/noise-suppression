@@ -14,3 +14,6 @@ deep-Unet/
 mlflow.db
 mlruns/
 mlartifacts/
+# internal notes, kept local
+CLAUDE.md
+PROJECT_SUMMARY.md
