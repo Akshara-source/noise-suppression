@@ -2,6 +2,8 @@
 
 Upload or record noisy speech in the browser and get a cleaned version back. The project covers the full path: a neural network trained in PyTorch, a FastAPI service that runs it, and an Angular web app, all packaged in one Docker container.
 
+**[▶ Try the live demo](https://noise-suppression-396233277803.europe-north1.run.app)** (the first load can take a little while, because the app sleeps when nobody is using it)
+
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.5-EE4C2C?logo=pytorch&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
@@ -110,5 +112,3 @@ Training resumes from the latest checkpoint if it is interrupted.
 ## Next steps
 
 - Measure quality on a fixed, unseen test set (SI-SDR, STOI and speed)
-- Host a public demo on Google Cloud Run
-- Run the tests automatically with GitHub Actions
