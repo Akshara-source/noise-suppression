@@ -121,6 +121,7 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
+          provenance: false 
           tags: ${{ env.IMAGE }}:${{ github.sha }}
           cache-from: type=gha
 
